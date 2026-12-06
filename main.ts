@@ -1,12 +1,11 @@
-// main.ts — 极简 Deno HTTP 服务器：监听 8000 端口，返回同目录的 index.html
-// 运行： deno run --allow-net --allow-read main.ts
+const fs = require('fs');
+const path = require('path');
 
-const html = await Deno.readTextFile(new URL("./index.html", import.meta.url));
+const botDir = process.env.MAKEFUN_BOT_DIR || '/bot';
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-Deno.serve({ port: 8000 }, () =>
-  new Response(html, {
-    headers: { "content-type": "text/html; charset=utf-8" },
-  })
-);
+const srcPath = path.join(botDir, 'index.html');
+const destPath = path.join(outDir, 'index.html');
 
-console.log("GLYPH SURVIVOR → http://localhost:8000");
+fs.copyFileSync(srcPath, destPath);
+fs.chmodSync(destPath, 0o644);
