@@ -1,0 +1,2732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="description" content="GLYPH SURVIVOR — a neon roguelite action typing arena." />
+  <title>GLYPH SURVIVOR // WAVE 01</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com" defer></script>
+
+  <style>
+    /* ============================================================
+       GLYPH SURVIVOR — single-file neon arena
+       DOM/CSS only. No canvas. No backend.
+       ============================================================ */
+    :root {
+      --void: #030712;
+      --void-deep: #01040a;
+      --ink: #f4fdff;
+      --muted: #7f9aad;
+      --cyan: #22d3ee;
+      --cyan-soft: #a5f3fc;
+      --cyan-deep: #0891b2;
+      --blue: #38bdf8;
+      --blood: #ff2846;
+      --blood-soft: #ff7788;
+      --acid: #2dff9a;
+      --hud-h: 50px;
+      --font-mono: "Share Tech Mono", "Cascadia Mono", "Lucida Console", Consolas, monospace;
+      --font-display: "Chakra Petch", "Rajdhani", "Segoe UI", Arial, sans-serif;
+      --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: var(--void);
+    }
+
+    body {
+      overflow: hidden;
+      overscroll-behavior: none;
+      color: var(--ink);
+      font-family: var(--font-display);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      touch-action: manipulation;
+    }
+
+    button { font: inherit; }
+    ::selection { color: #021016; background: var(--cyan); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    #game {
+      position: fixed;
+      inset: 0;
+      isolation: isolate;
+      overflow: hidden;
+      background: var(--void);
+      cursor: crosshair;
+    }
+
+    #shake-layer {
+      position: absolute;
+      inset: 0;
+      will-change: transform;
+    }
+
+    #arena {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 82% 15%, rgba(255, 36, 72, .055), transparent 38%),
+        radial-gradient(ellipse at 12% 80%, rgba(34, 211, 238, .065), transparent 42%),
+        linear-gradient(180deg, #040a15 0%, #030712 55%, #02050c 100%);
+    }
+
+    /* ---------- Arena grid / atmosphere ---------- */
+    #grid {
+      position: absolute;
+      inset: -2px;
+      z-index: 1;
+      pointer-events: none;
+      opacity: .95;
+      background-image:
+        linear-gradient(rgba(24, 94, 128, .5) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(24, 94, 128, .5) 1px, transparent 1px),
+        linear-gradient(rgba(16, 63, 88, .19) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(16, 63, 88, .19) 1px, transparent 1px);
+      background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+      -webkit-mask-image: radial-gradient(ellipse 82% 92% at 50% 48%, #000 4%, rgba(0,0,0,.78) 48%, transparent 100%);
+      mask-image: radial-gradient(ellipse 82% 92% at 50% 48%, #000 4%, rgba(0,0,0,.78) 48%, transparent 100%);
+    }
+
+    #grid::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 52%, rgba(34, 211, 238, .095), transparent 34%);
+      mix-blend-mode: screen;
+    }
+
+    #atmosphere {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 44% 40% at 15% 23%, rgba(8, 145, 178, .13), transparent 70%),
+        radial-gradient(ellipse 35% 38% at 91% 22%, rgba(255, 38, 72, .075), transparent 72%),
+        radial-gradient(ellipse 36% 33% at 84% 78%, rgba(190, 24, 93, .095), transparent 72%),
+        radial-gradient(ellipse 48% 58% at 50% 51%, rgba(3, 20, 34, .08), rgba(0, 0, 0, .16) 88%);
+      animation: atmosphereBreathe 12s ease-in-out infinite alternate;
+    }
+
+    @keyframes atmosphereBreathe {
+      from { opacity: .76; }
+      to   { opacity: 1; }
+    }
+
+    /* ---------- Edge speed lines / ambient motes ---------- */
+    #speed-field,
+    #ambient-field {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    #speed-field {
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 0%, transparent 23%, #000 38%, #000 100%);
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent 0%, transparent 23%, #000 38%, #000 100%);
+    }
+
+    .warp-line {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: var(--len, 8vmax);
+      height: 1.5px;
+      border-radius: 999px;
+      transform-origin: 0 50%;
+      opacity: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, .4) 42%, rgba(220, 251, 255, 1) 100%);
+      box-shadow: 0 0 5px rgba(34, 211, 238, .5);
+      animation: warpStreak var(--dur, 2.6s) linear var(--delay, 0s) infinite;
+      will-change: transform, opacity;
+    }
+
+    .warp-line.is-warm {
+      background: linear-gradient(90deg, transparent 0%, rgba(251, 113, 133, .3) 48%, rgba(255, 224, 236, .95) 100%);
+      box-shadow: 0 0 5px rgba(255, 79, 112, .32);
+    }
+
+    @keyframes warpStreak {
+      0%   { transform: rotate(var(--angle, 0deg)) translateX(17vmax) scaleX(.16); opacity: 0; }
+      8%   { opacity: var(--alpha, .45); }
+      64%  { opacity: calc(var(--alpha, .45) * .54); }
+      100% { transform: rotate(var(--angle, 0deg)) translateX(var(--dist, 74vmax)) scaleX(1.35); opacity: 0; }
+    }
+
+    .mote {
+      position: absolute;
+      left: var(--x, 50%);
+      top: var(--y, 50%);
+      width: var(--size, 2px);
+      height: var(--size, 2px);
+      background: var(--cyan-soft);
+      box-shadow: 0 0 7px rgba(34, 211, 238, .8);
+      opacity: 0;
+      animation: moteRise var(--dur, 12s) linear var(--delay, 0s) infinite;
+      will-change: transform, opacity;
+    }
+
+    .mote.is-red {
+      background: var(--blood-soft);
+      box-shadow: 0 0 7px rgba(255, 40, 70, .8);
+    }
+
+    .mote.is-amber {
+      background: #fde68a;
+      box-shadow: 0 0 6px rgba(253, 230, 138, .65);
+    }
+
+    @keyframes moteRise {
+      0%   { transform: translate3d(0, 22px, 0); opacity: 0; }
+      13%  { opacity: .72; }
+      72%  { opacity: .34; }
+      100% { transform: translate3d(var(--dx, 18px), var(--dy, -72px), 0); opacity: 0; }
+    }
+
+    .edge-flare {
+      position: absolute;
+      z-index: 2;
+      width: 44vw;
+      height: 1px;
+      pointer-events: none;
+      opacity: .46;
+      background: linear-gradient(90deg, transparent, rgba(34, 211, 238, .68), transparent);
+      filter: drop-shadow(0 0 7px rgba(34, 211, 238, .6));
+      transform-origin: center;
+      animation: flareDrift 7s ease-in-out infinite alternate;
+    }
+
+    .edge-flare--left {
+      left: -10vw;
+      top: 23%;
+      transform: rotate(-27deg);
+    }
+
+    .edge-flare--right {
+      right: -10vw;
+      bottom: 21%;
+      background: linear-gradient(90deg, transparent, rgba(255, 48, 84, .48), transparent);
+      filter: drop-shadow(0 0 6px rgba(255, 48, 84, .44));
+      transform: rotate(-24deg);
+      animation-delay: -2.8s;
+    }
+
+    @keyframes flareDrift {
+      from { opacity: .24; }
+      to   { opacity: .55; }
+    }
+
+    /* ---------- Enemies ---------- */
+    #enemy-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .enemy {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: var(--enemy-size, 42px);
+      height: var(--enemy-size, 42px);
+      filter: saturate(1.15);
+      opacity: 0;
+      transition: opacity .48s var(--ease-out-expo) var(--spawn-delay, 0s);
+      will-change: transform;
+    }
+
+    .enemy.is-visible { opacity: 1; }
+
+    .enemy::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      z-index: 4;
+      width: 72px;
+      height: 68px;
+      border-radius: 3px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(.9);
+      background:
+        linear-gradient(#fbbf24, #fbbf24) left top / 11px 1px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) left top / 1px 11px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) right top / 11px 1px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) right top / 1px 11px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) left bottom / 11px 1px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) left bottom / 1px 11px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) right bottom / 11px 1px no-repeat,
+        linear-gradient(#fbbf24, #fbbf24) right bottom / 1px 11px no-repeat;
+      filter: drop-shadow(0 0 5px rgba(251, 191, 36, .8));
+      transition: opacity .12s linear;
+    }
+
+    .enemy.is-targeted::after {
+      opacity: 1;
+      animation: targetReticle 1.4s ease-in-out infinite;
+    }
+
+    @keyframes targetReticle {
+      0%, 100% { opacity: .5; transform: translate(-50%, -50%) scale(.94); }
+      50%      { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .enemy-glow {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 136px;
+      height: 136px;
+      border-radius: 50%;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(255, 34, 68, .34) 0%, rgba(255, 34, 68, .12) 35%, transparent 68%);
+      transform: translate(-50%, -50%);
+      animation: hostilePulse 3.4s ease-in-out infinite var(--glow-delay, 0s);
+    }
+
+    @keyframes hostilePulse {
+      0%, 100% { opacity: .58; transform: translate(-50%, -50%) scale(.9); }
+      50%      { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+    }
+
+    .glyph {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background: #ff2445;
+      filter:
+        drop-shadow(0 0 6px rgba(255, 35, 70, 1))
+        drop-shadow(0 0 19px rgba(255, 35, 70, .62))
+        drop-shadow(0 0 38px rgba(255, 35, 70, .22));
+    }
+
+    .glyph::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(255, 52, 82, .15) 0%, rgba(4, 7, 17, .98) 70%),
+        #040711;
+      clip-path: inherit;
+    }
+
+    .glyph--triangle { clip-path: polygon(50% 2%, 98% 98%, 2% 98%); }
+    .glyph--square   { clip-path: polygon(4% 4%, 96% 4%, 96% 96%, 4% 96%); }
+    .glyph--hex      { clip-path: polygon(25% 3%, 75% 3%, 98% 50%, 75% 97%, 25% 97%, 2% 50%); }
+
+    .enemy-word {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 11px);
+      z-index: 3;
+      transform: translateX(-50%);
+      color: #feffff;
+      font-family: var(--font-display);
+      font-size: clamp(14px, 1.15vw, 20px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: .105em;
+      white-space: nowrap;
+      text-shadow:
+        0 0 4px rgba(255, 255, 255, 1),
+        0 0 12px rgba(255, 255, 255, .5),
+        0 0 22px rgba(255, 56, 86, .44),
+        0 1px 2px rgba(0, 0, 0, .95);
+    }
+
+    .enemy-word .word-char {
+      display: inline-block;
+      transition: color .09s linear, text-shadow .09s linear;
+    }
+
+    .enemy-word .word-char.is-typed {
+      color: #fbbf24;
+      text-shadow:
+        0 0 4px rgba(255, 247, 214, 1),
+        0 0 11px rgba(251, 191, 36, .95),
+        0 0 24px rgba(245, 158, 11, .5),
+        0 1px 2px rgba(0, 0, 0, .95);
+    }
+
+    .enemy.is-targeted .enemy-word {
+      text-shadow:
+        0 0 4px rgba(255, 255, 255, 1),
+        0 0 12px rgba(255, 255, 255, .55),
+        0 0 23px rgba(251, 191, 36, .42),
+        0 1px 2px rgba(0, 0, 0, .95);
+    }
+
+    .enemy.is-targeted .enemy-word::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -7px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(251, 191, 36, .95) 20%, rgba(251, 191, 36, .95) 80%, transparent);
+      box-shadow: 0 0 7px rgba(251, 191, 36, .8);
+      animation: targetUnderline 1s ease-in-out infinite alternate;
+    }
+
+    .enemy.is-targeted .enemy-glow {
+      background: radial-gradient(circle, rgba(251, 191, 36, .22) 0%, rgba(255, 34, 68, .13) 36%, transparent 68%);
+    }
+
+    .enemy.is-error .enemy-word {
+      animation: targetReject .2s ease-out;
+    }
+
+    .enemy.is-error .word-char:not(.is-typed) {
+      color: #fb7185;
+      text-shadow:
+        0 0 4px rgba(255, 255, 255, .9),
+        0 0 12px rgba(251, 113, 133, .85),
+        0 0 22px rgba(255, 36, 72, .45),
+        0 1px 2px rgba(0, 0, 0, .95);
+    }
+
+    @keyframes targetUnderline {
+      from { opacity: .45; }
+      to   { opacity: 1; }
+    }
+
+    @keyframes targetReject {
+      0%, 100% { transform: translateX(-50%); }
+      28%      { transform: translateX(calc(-50% - 2px)); }
+      64%      { transform: translateX(calc(-50% + 2px)); }
+    }
+
+    /* ---------- Player core ---------- */
+    .player {
+      position: absolute;
+      z-index: 24;
+      width: 20px;
+      height: 20px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      animation: playerBoot .9s .08s var(--ease-out-expo) both;
+    }
+
+    @keyframes playerBoot {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .player-aura {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 270px;
+      height: 270px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, rgba(34, 211, 238, .24) 0%, rgba(8, 145, 178, .11) 27%, transparent 66%);
+      animation: auraBreathe 3.2s ease-in-out infinite;
+    }
+
+    .player-bloom {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 96px;
+      height: 96px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(240, 255, 255, .76) 0%, rgba(103, 232, 249, .3) 20%, rgba(34, 211, 238, .12) 45%, transparent 70%);
+      filter: blur(3px);
+      mix-blend-mode: screen;
+      animation: bloomBreathe 2.6s ease-in-out infinite;
+    }
+
+    @keyframes bloomBreathe {
+      0%, 100% { opacity: .74; transform: translate(-50%, -50%) scale(.9); }
+      50%      { opacity: 1; transform: translate(-50%, -50%) scale(1.13); }
+    }
+
+    @keyframes auraBreathe {
+      0%, 100% { opacity: .64; transform: translate(-50%, -50%) scale(.93); }
+      50%      { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+    }
+
+    .player-core {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 39% 33%, #ffffff 0 10%, #e6feff 22%, #7dd3fc 42%, #22d3ee 66%, #0e7490 100%);
+      box-shadow:
+        0 0 5px 2px rgba(255, 255, 255, 1),
+        0 0 17px 6px rgba(165, 243, 252, .96),
+        0 0 40px 14px rgba(34, 211, 238, .72),
+        0 0 86px 32px rgba(8, 145, 178, .46),
+        0 0 180px 68px rgba(6, 182, 212, .22);
+    }
+
+    .player-core::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 1px solid rgba(210, 252, 255, .48);
+      box-shadow: 0 0 12px rgba(34, 211, 238, .55);
+    }
+
+    .player-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    .player-ring--outer {
+      width: 120px;
+      height: 120px;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg 18deg,
+        rgba(103, 232, 249, .92) 19deg 50deg,
+        rgba(103, 232, 249, .08) 51deg 148deg,
+        rgba(103, 232, 249, .75) 149deg 193deg,
+        transparent 194deg 238deg,
+        rgba(34, 211, 238, .44) 239deg 272deg,
+        transparent 273deg 360deg
+      );
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+      mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+      filter: drop-shadow(0 0 6px rgba(34, 211, 238, .65));
+      animation: spinRing 17s linear infinite;
+    }
+
+    .player-ring--inner {
+      width: 82px;
+      height: 82px;
+      border: 1px dashed rgba(103, 232, 249, .38);
+      box-shadow: inset 0 0 14px rgba(34, 211, 238, .12);
+      animation: spinRingReverse 28s linear infinite;
+    }
+
+    @keyframes spinRing {
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+    @keyframes spinRingReverse {
+      to { transform: translate(-50%, -50%) rotate(-360deg); }
+    }
+
+    .player-orbit {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 156px;
+      height: 156px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      animation: spinRing 11s linear infinite;
+    }
+
+    .player-orbit::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #e6feff;
+      box-shadow: 0 0 6px 2px rgba(34, 211, 238, .95), 0 0 14px rgba(34, 211, 238, .6);
+      transform: translate(-50%, -50%);
+    }
+
+    .player-orbit--reverse {
+      width: 140px;
+      height: 140px;
+      animation-duration: 19s;
+      animation-direction: reverse;
+    }
+
+    .player-orbit--reverse::before {
+      left: auto;
+      right: 0;
+      width: 2px;
+      height: 2px;
+      opacity: .7;
+    }
+
+    .radar-pulse {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 126px;
+      height: 126px;
+      border: 1px solid rgba(34, 211, 238, .32);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      animation: radarPulse 4.6s ease-out infinite;
+      opacity: 0;
+    }
+
+    .radar-pulse--late { animation-delay: 2.3s; }
+
+    @keyframes radarPulse {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(.88); }
+      16%  { opacity: .36; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.35); }
+    }
+
+    /* ---------- Impact FX ---------- */
+    #fx-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .impact {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      z-index: 40;
+    }
+
+    .impact__flash {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(255, 255, 230, .95) 0%, rgba(255, 177, 54, .55) 20%, rgba(255, 48, 72, .2) 44%, transparent 70%);
+      animation: impactFlash .44s ease-out both;
+    }
+
+    .impact__ring {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 24px;
+      height: 24px;
+      border: 1px solid rgba(255, 211, 122, .8);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      animation: shockRing .58s var(--ease-out-expo) both;
+    }
+
+    .spark {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: var(--spark-len, 15px);
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #fff7d6, #ffc247 45%, #ff2846 100%);
+      box-shadow: 0 0 5px rgba(255, 183, 66, .75);
+      transform-origin: 0 50%;
+      animation: sparkOut .56s cubic-bezier(.1, .7, .2, 1) both;
+    }
+
+    @keyframes impactFlash {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(.3); }
+      18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
+    }
+
+    @keyframes shockRing {
+      0%   { opacity: .9; transform: translate(-50%, -50%) scale(.3); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(5.2); }
+    }
+
+    @keyframes sparkOut {
+      0%   { opacity: 1; transform: rotate(var(--angle)) translateX(9px) scaleX(1); }
+      100% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--distance)) scaleX(.12); }
+    }
+
+    .damage-number {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      letter-spacing: .04em;
+      text-shadow: 0 0 5px #fff, 0 0 12px var(--blood), 0 0 24px var(--blood);
+      white-space: nowrap;
+      animation: damageFloat .8s var(--ease-out-expo) both;
+    }
+
+    @keyframes damageFloat {
+      0%   { opacity: 0; transform: translate(-50%, -30%) scale(.8); }
+      15%  { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+      100% { opacity: 0; transform: translate(-50%, -190%) scale(.94); }
+    }
+
+    /* ---------- Typing combat: laser + kill burst ---------- */
+    .laser {
+      position: absolute;
+      left: var(--laser-x, 0);
+      top: calc(var(--laser-y, 0) - 1px);
+      z-index: 46;
+      width: var(--laser-len, 0);
+      height: 2px;
+      border-radius: 999px;
+      pointer-events: none;
+      transform-origin: 0 50%;
+      transform: rotate(var(--laser-angle, 0deg));
+      background: linear-gradient(90deg, #ffffff 0%, #e6feff 8%, #a5f3fc 24%, #22d3ee 58%, rgba(34, 211, 238, .35) 100%);
+      box-shadow:
+        0 0 2px 1px rgba(255, 255, 255, 1),
+        0 0 8px 2px rgba(165, 243, 252, .95),
+        0 0 22px 7px rgba(34, 211, 238, .8),
+        0 0 54px 18px rgba(8, 145, 178, .45);
+      animation: laserStrike .16s cubic-bezier(.1, .85, .2, 1) both;
+      will-change: opacity, transform;
+    }
+
+    .laser::before {
+      content: "";
+      position: absolute;
+      inset: -2px 0;
+      border-radius: inherit;
+      background: rgba(103, 232, 249, .72);
+      filter: blur(4px);
+    }
+
+    .laser::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      transform: translateY(-50%);
+      background: #fff;
+      opacity: .92;
+    }
+
+    @keyframes laserStrike {
+      0%   { opacity: 0; transform: rotate(var(--laser-angle, 0deg)) scaleX(.15); }
+      10%  { opacity: 1; }
+      42%  { opacity: 1; transform: rotate(var(--laser-angle, 0deg)) scaleX(1.04); }
+      100% { opacity: 0; transform: rotate(var(--laser-angle, 0deg)) scaleX(1); }
+    }
+
+    .player.is-firing .player-core {
+      animation: coreFire .17s ease-out;
+    }
+
+    .player.is-firing .player-bloom {
+      filter: blur(5px) brightness(1.45);
+    }
+
+    @keyframes coreFire {
+      0%   { transform: scale(1); filter: brightness(1); }
+      28%  { transform: scale(1.45); filter: brightness(1.8); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+
+    .kill-burst {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 45;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+
+    .kill-burst__flash {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 1) 0%, rgba(165, 243, 252, .92) 16%, rgba(34, 211, 238, .38) 40%, transparent 70%);
+      animation: killFlash .3s ease-out both;
+    }
+
+    .kill-burst__ring {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 32px;
+      height: 32px;
+      border: 1px solid rgba(210, 252, 255, .9);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 14px rgba(34, 211, 238, .85), inset 0 0 8px rgba(34, 211, 238, .35);
+      animation: killRing .34s var(--ease-out-expo) both;
+    }
+
+    .kill-spark {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: var(--spark-len, 10px);
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #ffffff, #a5f3fc 38%, #22d3ee 78%, rgba(34, 211, 238, .1) 100%);
+      box-shadow: 0 0 6px rgba(103, 232, 249, .95), 0 0 14px rgba(34, 211, 238, .5);
+      transform-origin: 0 50%;
+      animation: killSpark .3s cubic-bezier(.1, .7, .2, 1) both;
+    }
+
+    @keyframes killFlash {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(.28); }
+      18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+    }
+
+    @keyframes killRing {
+      0%   { opacity: .95; transform: translate(-50%, -50%) scale(.3); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(4.6); }
+    }
+
+    @keyframes killSpark {
+      0%   { opacity: 1; transform: rotate(var(--angle)) translateX(5px) scaleX(1); }
+      100% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--distance)) scaleX(.1); }
+    }
+
+    /* ---------- HUD ---------- */
+    .hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      height: var(--hud-h);
+      display: flex;
+      align-items: center;
+      gap: clamp(14px, 2.1vw, 38px);
+      padding: 0 clamp(16px, 2.25vw, 36px);
+      background: linear-gradient(180deg, rgba(3, 7, 18, .985) 0%, rgba(3, 7, 18, .86) 65%, rgba(3, 7, 18, .18) 100%);
+      border-bottom: 1px solid rgba(34, 211, 238, .13);
+      box-shadow: 0 1px 0 rgba(165, 243, 252, .035), 0 10px 34px rgba(0, 0, 0, .32);
+      animation: hudDeploy .65s var(--ease-out-expo) both;
+    }
+
+    @keyframes hudDeploy {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .hud::before,
+    .hud::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: clamp(90px, 15vw, 270px);
+      pointer-events: none;
+    }
+
+    .hud::before {
+      left: 0;
+      background: linear-gradient(90deg, rgba(34, 211, 238, .14), transparent 78%);
+      border-left: 2px solid rgba(103, 232, 249, .54);
+      box-shadow: inset 26px 0 30px -24px rgba(34, 211, 238, .95), inset 0 0 26px rgba(34, 211, 238, .05);
+    }
+
+    .hud::after {
+      right: 0;
+      background: linear-gradient(270deg, rgba(45, 255, 154, .09), transparent 78%);
+      border-right: 2px solid rgba(45, 255, 154, .38);
+      box-shadow: inset -26px 0 30px -24px rgba(45, 255, 154, .7), inset 0 0 26px rgba(45, 255, 154, .04);
+    }
+
+    .hud-wave {
+      position: relative;
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+      flex: 0 0 auto;
+      min-width: 122px;
+      padding-left: 12px;
+      font-family: var(--font-mono);
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .hud-wave::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 3px;
+      height: 22px;
+      transform: translateY(-50%);
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan), 0 0 18px rgba(34, 211, 238, .6);
+    }
+
+    .hud-wave__word {
+      color: #dcfbff;
+      font-size: clamp(20px, 1.55vw, 28px);
+      letter-spacing: -.01em;
+      text-shadow: 0 0 8px rgba(165, 243, 252, .35), 0 0 20px rgba(34, 211, 238, .15);
+    }
+
+    .hud-wave__num {
+      color: #ffffff;
+      font-size: clamp(24px, 1.95vw, 34px);
+      text-shadow: 0 0 7px rgba(255, 255, 255, .55), 0 0 17px rgba(34, 211, 238, .38);
+    }
+
+    .hud-wave__pips {
+      display: flex;
+      gap: 3px;
+      margin-left: 5px;
+      transform: translateY(-2px);
+    }
+
+    .hud-wave__pips i {
+      width: 2px;
+      height: 8px;
+      background: rgba(103, 232, 249, .34);
+    }
+
+    .hud-wave__pips i:first-child {
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan);
+    }
+
+    .hud-sep {
+      flex: 0 0 1px;
+      width: 1px;
+      height: 26px;
+      background: linear-gradient(180deg, transparent, rgba(148, 233, 255, .31) 35%, rgba(148, 233, 255, .31) 65%, transparent);
+      box-shadow: 0 0 9px rgba(34, 211, 238, .14);
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .hud-exp {
+      flex: 1 1 44%;
+      gap: clamp(9px, 1.15vw, 16px);
+    }
+
+    .hud-exp.is-gain .meter--exp {
+      animation: expGainPulse .46s var(--ease-out-expo);
+    }
+
+    .hud-exp.is-gain .hud-key {
+      animation: expKeyGain .46s ease-out;
+    }
+
+    @keyframes expGainPulse {
+      0%, 100% { filter: brightness(1); }
+      32% {
+        filter: brightness(1.9);
+        box-shadow: 0 0 22px rgba(34, 211, 238, .55), inset 0 0 9px rgba(0, 0, 0, .8);
+      }
+    }
+
+    @keyframes expKeyGain {
+      0%, 100% { color: #e9fdff; }
+      30% {
+        color: #fef3c7;
+        text-shadow: 0 0 8px rgba(251, 191, 36, .95), 0 0 20px rgba(251, 191, 36, .45);
+      }
+    }
+
+    .hud-hp {
+      flex: 0 1 31%;
+      min-width: 268px;
+      max-width: 500px;
+      gap: clamp(8px, .9vw, 13px);
+    }
+
+    .hud-key {
+      flex: 0 0 auto;
+      font-family: var(--font-mono);
+      font-size: clamp(16px, 1.35vw, 23px);
+      letter-spacing: .12em;
+      line-height: 1;
+      color: #e9fdff;
+      text-shadow: 0 0 7px rgba(34, 211, 238, .9), 0 0 18px rgba(34, 211, 238, .34);
+    }
+
+    .hud-key--hp {
+      letter-spacing: .04em;
+      color: #ebfff5;
+      text-shadow: 0 0 7px rgba(45, 255, 154, .85), 0 0 18px rgba(45, 255, 154, .3);
+    }
+
+    .hud-readout {
+      flex: 0 0 auto;
+      min-width: 64px;
+      color: #edfff7;
+      font-family: var(--font-mono);
+      font-size: clamp(14px, 1.2vw, 21px);
+      letter-spacing: .015em;
+      line-height: 1;
+      white-space: nowrap;
+      text-shadow: 0 0 7px rgba(45, 255, 154, .8), 0 0 16px rgba(45, 255, 154, .28);
+    }
+
+    .meter {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 60px;
+      height: clamp(9px, 1.25vh, 12px);
+      border: 1px solid rgba(56, 189, 248, .4);
+      border-radius: 999px;
+      background: rgba(2, 10, 20, .9);
+      box-shadow:
+        inset 0 0 9px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .035),
+        0 0 8px rgba(34, 211, 238, .1);
+      overflow: hidden;
+    }
+
+    .meter::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      border-radius: inherit;
+      background: repeating-linear-gradient(90deg, transparent 0 17px, rgba(1, 6, 14, .24) 17px 18px);
+      pointer-events: none;
+    }
+
+    .meter__fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      z-index: 2;
+      width: 0%;
+      border-radius: inherit;
+      transition: width .7s cubic-bezier(.16, 1, .3, 1);
+    }
+
+    .meter--exp .meter__fill {
+      background: linear-gradient(90deg, #0369a1 0%, #0891b2 22%, #22d3ee 65%, #c9fbff 100%);
+      box-shadow: 0 0 6px rgba(34, 211, 238, .9), 0 0 18px rgba(34, 211, 238, .45);
+    }
+
+    .meter--hp {
+      border-color: rgba(45, 255, 154, .31);
+      box-shadow:
+        inset 0 0 9px rgba(0, 0, 0, .9),
+        inset 0 1px 0 rgba(255, 255, 255, .035),
+        0 0 9px rgba(45, 255, 154, .09);
+    }
+
+    .meter--hp .meter__fill {
+      width: 100%;
+      background: linear-gradient(90deg, #00b96b 0%, #16e888 43%, #4dffb0 100%);
+      box-shadow: 0 0 7px rgba(45, 255, 154, .8), 0 0 20px rgba(45, 255, 154, .38);
+    }
+
+    .meter__fill::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .07) 45%, transparent 60%);
+      opacity: .72;
+    }
+
+    .meter__fill::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      right: 0;
+      bottom: -2px;
+      width: 2px;
+      border-radius: 2px;
+      background: #effeff;
+      box-shadow: 0 0 7px #a5f3fc, 0 0 15px rgba(34, 211, 238, .8);
+    }
+
+    .hud-hp.is-hit .hud-readout {
+      color: #fff0f2;
+      text-shadow: 0 0 7px #fff, 0 0 20px var(--blood);
+      animation: readoutHit .34s steps(2, end) both;
+    }
+
+    .hud-hp.is-hit .meter--hp {
+      border-color: rgba(255, 40, 70, .75);
+      box-shadow: 0 0 12px rgba(255, 40, 70, .36), inset 0 0 9px rgba(0, 0, 0, .9);
+    }
+
+    @keyframes readoutHit {
+      0%, 100% { transform: translateX(0); }
+      25%      { transform: translateX(-2px); }
+      50%      { transform: translateX(2px); }
+      75%      { transform: translateX(-1px); }
+    }
+
+    .hud-hp.is-critical .hud-key--hp,
+    .hud-hp.is-critical .hud-readout {
+      color: #fff1f2;
+      text-shadow: 0 0 7px var(--blood), 0 0 18px rgba(255, 40, 70, .6);
+    }
+
+    .hud-hp.is-critical .meter--hp {
+      border-color: rgba(255, 40, 70, .55);
+      animation: criticalPulse 1.15s ease-in-out infinite;
+    }
+
+    .hud-hp.is-critical .meter--hp .meter__fill {
+      background: linear-gradient(90deg, #b91c1c, #ff2846 55%, #ff8a9c);
+      box-shadow: 0 0 9px rgba(255, 40, 70, .9), 0 0 24px rgba(255, 40, 70, .42);
+    }
+
+    @keyframes criticalPulse {
+      0%, 100% { box-shadow: 0 0 7px rgba(255, 40, 70, .15), inset 0 0 9px rgba(0, 0, 0, .9); }
+      50%      { box-shadow: 0 0 15px rgba(255, 40, 70, .45), inset 0 0 9px rgba(0, 0, 0, .9); }
+    }
+
+    /* ---------- Screen grain / vignette / damage ---------- */
+    #vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 72% 78% at 50% 49%, transparent 43%, rgba(0, 3, 9, .39) 100%),
+        linear-gradient(180deg, rgba(0, 0, 0, .24) 0%, transparent 13%, transparent 84%, rgba(0, 0, 0, .44) 100%);
+    }
+
+    #scanlines {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      pointer-events: none;
+      opacity: .24;
+      background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0, 0, 0, .22) 3px 4px);
+      mix-blend-mode: multiply;
+    }
+
+    #scanlines::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -20%;
+      height: 18%;
+      background: linear-gradient(180deg, transparent, rgba(125, 211, 252, .025) 50%, transparent);
+      animation: scanDrift 8s linear infinite;
+    }
+
+    @keyframes scanDrift {
+      to { transform: translateY(680%); }
+    }
+
+    #damage-flash {
+      position: absolute;
+      inset: 0;
+      z-index: 90;
+      pointer-events: none;
+      opacity: 0;
+      background:
+        radial-gradient(ellipse 70% 70% at 50% 50%, transparent 24%, rgba(255, 20, 55, .24) 66%, rgba(255, 20, 55, .62) 100%),
+        linear-gradient(180deg, rgba(255, 20, 55, .17), transparent 36%, transparent 68%, rgba(255, 20, 55, .15));
+    }
+
+    #damage-flash.is-active {
+      animation: damageFlash .44s ease-out both;
+    }
+
+    @keyframes damageFlash {
+      0%   { opacity: 0; }
+      14%  { opacity: .92; }
+      100% { opacity: 0; }
+    }
+
+    #shake-layer.is-hit {
+      animation: screenShake .32s cubic-bezier(.36, .07, .19, .97) both;
+    }
+
+    @keyframes screenShake {
+      0%   { transform: translate3d(0, 0, 0); }
+      16%  { transform: translate3d(-7px, 4px, 0) rotate(-.16deg); }
+      32%  { transform: translate3d(6px, -3px, 0) rotate(.12deg); }
+      48%  { transform: translate3d(-4px, -2px, 0); }
+      66%  { transform: translate3d(3px, 2px, 0); }
+      82%  { transform: translate3d(-1px, 1px, 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+
+    /* ---------- Game over ---------- */
+    .game-over {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at center, rgba(10, 2, 8, .32), rgba(1, 3, 8, .87) 74%),
+        rgba(2, 5, 12, .55);
+      -webkit-backdrop-filter: blur(7px) saturate(.72);
+      backdrop-filter: blur(7px) saturate(.72);
+      cursor: default;
+      animation: overlayIn .38s ease-out both;
+    }
+
+    .game-over[hidden] { display: none; }
+
+    @keyframes overlayIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .game-over__panel {
+      position: relative;
+      width: min(620px, 100%);
+      padding: clamp(28px, 4vw, 54px);
+      text-align: center;
+      border: 1px solid rgba(255, 40, 70, .2);
+      background:
+        linear-gradient(135deg, rgba(255, 40, 70, .035), transparent 38%),
+        linear-gradient(180deg, rgba(6, 12, 22, .94), rgba(3, 7, 18, .97));
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, .015) inset,
+        0 0 45px rgba(255, 24, 58, .08),
+        0 40px 100px rgba(0, 0, 0, .65);
+      clip-path: polygon(0 20px, 20px 0, calc(100% - 20px) 0, 100% 20px, 100% calc(100% - 20px), calc(100% - 20px) 100%, 20px 100%, 0 calc(100% - 20px));
+    }
+
+    .game-over__panel::before,
+    .game-over__panel::after {
+      content: "";
+      position: absolute;
+      width: 46px;
+      height: 3px;
+      background: var(--blood);
+      box-shadow: 0 0 10px rgba(255, 40, 70, .7);
+    }
+
+    .game-over__panel::before { left: 22px; top: 0; }
+    .game-over__panel::after { right: 22px; bottom: 0; }
+
+    .game-over__eyebrow {
+      margin: 0 0 16px;
+      color: var(--blood-soft);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: .34em;
+      text-transform: uppercase;
+    }
+
+    .game-over__title {
+      position: relative;
+      margin: 0;
+      color: #fff7f8;
+      font-family: var(--font-mono);
+      font-size: clamp(36px, 7vw, 74px);
+      font-weight: 400;
+      letter-spacing: .03em;
+      line-height: .94;
+      text-shadow:
+        0 0 9px rgba(255, 255, 255, .38),
+        0 0 26px rgba(255, 40, 70, .32);
+      animation: titleGlitch 4.8s steps(1, end) infinite;
+    }
+
+    @keyframes titleGlitch {
+      0%, 92%, 100% { transform: translateX(0); text-shadow: 0 0 9px rgba(255, 255, 255, .38), 0 0 26px rgba(255, 40, 70, .32); }
+      93% { transform: translateX(-3px); text-shadow: 3px 0 rgba(34, 211, 238, .5), -3px 0 rgba(255, 40, 70, .55); }
+      95% { transform: translateX(2px); }
+      97% { transform: translateX(0); }
+    }
+
+    .game-over__copy {
+      margin: 18px 0 28px;
+      color: #9bb1c2;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: .12em;
+      line-height: 1.7;
+    }
+
+    .game-over__copy b {
+      color: #e8fdff;
+      font-weight: 400;
+    }
+
+    .restart-button {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      min-width: 238px;
+      min-height: 48px;
+      padding: 0 24px;
+      border: 1px solid rgba(103, 232, 249, .55);
+      border-radius: 2px;
+      color: #eaffff;
+      background: rgba(8, 27, 39, .74);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      letter-spacing: .14em;
+      cursor: pointer;
+      outline: none;
+      box-shadow: 0 0 16px rgba(34, 211, 238, .12), inset 0 0 16px rgba(34, 211, 238, .045);
+      transition: color .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .12s ease;
+    }
+
+    .restart-button::before,
+    .restart-button::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      width: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px rgba(34, 211, 238, .7);
+      opacity: .55;
+    }
+
+    .restart-button::before { left: 5px; }
+    .restart-button::after { right: 5px; }
+
+    .restart-button:hover {
+      color: #fff;
+      border-color: var(--cyan);
+      background: rgba(10, 46, 60, .86);
+      box-shadow: 0 0 22px rgba(34, 211, 238, .28), inset 0 0 22px rgba(34, 211, 238, .1);
+    }
+
+    .restart-button:active { transform: translateY(1px) scale(.995); }
+
+    .restart-button:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 4px;
+    }
+
+    .restart-button__key {
+      color: rgba(220, 251, 255, .58);
+      font-size: 10px;
+      letter-spacing: .1em;
+    }
+
+    /* ---------- Upgrade modal ---------- */
+    .upgrade-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 120;
+      display: grid;
+      place-items: center;
+      padding: clamp(12px, 2.4vw, 30px);
+      background:
+        radial-gradient(ellipse at 50% 46%, rgba(20, 86, 108, .16), transparent 48%),
+        radial-gradient(ellipse at 22% 78%, rgba(255, 40, 70, .06), transparent 42%),
+        rgba(1, 4, 10, .76);
+      -webkit-backdrop-filter: blur(13px) saturate(.72);
+      backdrop-filter: blur(13px) saturate(.72);
+      cursor: default;
+      opacity: 0;
+      transition: opacity .24s ease;
+    }
+
+    .upgrade-overlay[hidden] { display: none; }
+    .upgrade-overlay.is-open { opacity: 1; }
+
+    .upgrade-panel {
+      position: relative;
+      isolation: isolate;
+      width: min(1120px, 100%);
+      max-height: calc(100dvh - 28px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: clamp(22px, 3.2vw, 42px);
+      border: 1px solid rgba(34, 211, 238, .44);
+      background:
+        linear-gradient(135deg, rgba(34, 211, 238, .07), transparent 34%),
+        radial-gradient(ellipse at 92% 8%, rgba(232, 121, 249, .06), transparent 40%),
+        linear-gradient(180deg, rgba(5, 12, 23, .98), rgba(2, 6, 14, .99));
+      box-shadow:
+        0 0 0 1px rgba(165, 243, 252, .035) inset,
+        0 0 42px rgba(34, 211, 238, .13),
+        0 42px 130px rgba(0, 0, 0, .78);
+      clip-path: polygon(0 22px, 22px 0, calc(100% - 22px) 0, 100% 22px, 100% calc(100% - 22px), calc(100% - 22px) 100%, 22px 100%, 0 calc(100% - 22px));
+      opacity: 0;
+      transform: translateY(18px) scale(.975);
+      transition: opacity .28s ease, transform .34s var(--ease-out-expo);
+    }
+
+    .upgrade-overlay.is-open .upgrade-panel {
+      opacity: 1;
+      transform: none;
+    }
+
+    .upgrade-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 48px;
+      width: 120px;
+      height: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 14px rgba(34, 211, 238, .9);
+    }
+
+    .upgrade-panel__scan {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      z-index: -1;
+      height: 1px;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(165, 243, 252, .55), transparent);
+      box-shadow: 0 0 13px rgba(34, 211, 238, .5);
+      animation: upgradeScan 4.8s linear infinite;
+    }
+
+    @keyframes upgradeScan {
+      0%   { transform: translateY(0); opacity: 0; }
+      12%  { opacity: .48; }
+      82%  { opacity: .34; }
+      100% { transform: translateY(560px); opacity: 0; }
+    }
+
+    .upgrade-header {
+      position: relative;
+      z-index: 1;
+    }
+
+    .upgrade-kicker {
+      margin: 0 0 12px;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: .3em;
+      text-transform: uppercase;
+      text-shadow: 0 0 9px rgba(34, 211, 238, .4);
+    }
+
+    .upgrade-kicker span { color: #fff; }
+
+    .upgrade-title {
+      margin: 0;
+      color: #f0feff;
+      font-family: var(--font-mono);
+      font-size: clamp(24px, 3.2vw, 44px);
+      font-weight: 400;
+      letter-spacing: .025em;
+      line-height: 1;
+      text-shadow:
+        0 0 10px rgba(255, 255, 255, .28),
+        0 0 32px rgba(34, 211, 238, .18);
+    }
+
+    .upgrade-title span {
+      display: block;
+      margin-top: 10px;
+      color: #67e8f9;
+      font-size: .52em;
+      letter-spacing: .2em;
+    }
+
+    .upgrade-sub {
+      max-width: 68ch;
+      margin: 14px 0 0;
+      color: #8ba6b7;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: .07em;
+      line-height: 1.65;
+    }
+
+    .upgrade-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(10px, 1.4vw, 18px);
+      margin-top: clamp(22px, 3vw, 34px);
+    }
+
+    .upgrade-card {
+      --accent: #22d3ee;
+      --accent-rgb: 34, 211, 238;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-height: 238px;
+      padding: clamp(16px, 2vw, 24px);
+      overflow: hidden;
+      border: 1px solid rgba(var(--accent-rgb), .24);
+      border-radius: 0;
+      color: inherit;
+      background:
+        linear-gradient(155deg, rgba(var(--accent-rgb), .055), transparent 48%),
+        rgba(3, 9, 17, .74);
+      font-family: var(--font-display);
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+      clip-path: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+      transition:
+        transform .22s var(--ease-out-expo),
+        border-color .22s ease,
+        background-color .22s ease,
+        box-shadow .22s ease;
+    }
+
+    .upgrade-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 46px;
+      height: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .upgrade-card::after {
+      content: "";
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: 10px;
+      height: 10px;
+      border-right: 1px solid var(--accent);
+      border-bottom: 1px solid var(--accent);
+      opacity: .42;
+    }
+
+    .upgrade-card:hover,
+    .upgrade-card:focus-visible {
+      transform: translateY(-5px);
+      border-color: var(--accent);
+      background-color: rgba(var(--accent-rgb), .055);
+      box-shadow:
+        0 0 32px rgba(var(--accent-rgb), .18),
+        inset 0 0 30px rgba(var(--accent-rgb), .035);
+    }
+
+    .upgrade-card:active { transform: translateY(-1px) scale(.995); }
+
+    .upgrade-card__index {
+      color: rgba(200, 245, 255, .4);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: .26em;
+    }
+
+    .upgrade-card__icon {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      margin: 18px 0 16px;
+      border: 1px solid rgba(var(--accent-rgb), .48);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 20px;
+      line-height: 1;
+      box-shadow:
+        0 0 16px rgba(var(--accent-rgb), .14),
+        inset 0 0 12px rgba(var(--accent-rgb), .06);
+    }
+
+    .upgrade-card__title {
+      color: #f1feff;
+      font-family: var(--font-mono);
+      font-size: clamp(18px, 1.7vw, 24px);
+      font-weight: 400;
+      letter-spacing: .06em;
+      line-height: 1.05;
+      text-shadow: 0 0 18px rgba(var(--accent-rgb), .22);
+    }
+
+    .upgrade-card__desc {
+      flex: 1;
+      margin: 12px 0 18px;
+      color: #91aabb;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: .025em;
+      line-height: 1.65;
+    }
+
+    .upgrade-card__meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding-top: 13px;
+      border-top: 1px solid rgba(var(--accent-rgb), .16);
+      color: rgba(200, 245, 255, .45);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: .16em;
+    }
+
+    .upgrade-card__meta b {
+      color: var(--accent);
+      font-weight: 400;
+    }
+
+    .upgrade-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 24px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid rgba(34, 211, 238, .1);
+      color: rgba(165, 243, 252, .35);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: .28em;
+    }
+
+    .upgrade-hint span { color: rgba(34, 211, 238, .6); }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 900px) {
+      .hud-hp { min-width: 230px; flex-basis: 34%; }
+      .hud-wave { min-width: 102px; padding-left: 10px; }
+      .hud-wave__pips { display: none; }
+      .hud-sep { height: 22px; }
+    }
+
+    @media (max-width: 700px) {
+      .hud {
+        gap: 10px;
+        padding: 0 12px;
+      }
+      .hud::before { width: 70px; }
+      .hud::after { width: 70px; }
+      .hud-wave { gap: 5px; min-width: 0; padding-left: 8px; }
+      .hud-wave::before { height: 17px; width: 2px; }
+      .hud-wave__word { font-size: 15px; }
+      .hud-wave__num { font-size: 18px; }
+      .hud-sep { display: none; }
+      .hud-exp { flex: 1 1 32%; gap: 7px; }
+      .hud-hp { flex: 1 1 38%; min-width: 0; max-width: none; gap: 6px; }
+      .hud-key { font-size: 12px; letter-spacing: .06em; }
+      .hud-readout { font-size: 11px; min-width: 47px; letter-spacing: 0; }
+      .meter { height: 6px; min-width: 30px; }
+      .meter::after { background-size: 11px 100%; }
+      .hud-hp { flex-direction: row; }
+      .enemy-word { font-size: 13px; }
+      .game-over__panel { padding: 28px 20px 30px; }
+    }
+
+    @media (max-width: 360px) {
+      .hud-wave__word { display: none; }
+      .hud-wave { padding-left: 7px; }
+      .hud-wave__num { font-size: 19px; }
+      .hud-key { font-size: 11px; }
+      .hud-readout { font-size: 10px; min-width: 42px; }
+    }
+
+    @media (max-width: 820px) {
+      .upgrade-overlay { padding: 10px; }
+      .upgrade-panel {
+        max-height: calc(100dvh - 20px);
+        padding: 20px 16px 18px;
+      }
+      .upgrade-kicker { margin-bottom: 9px; font-size: 9px; letter-spacing: .2em; }
+      .upgrade-title { font-size: clamp(22px, 6.5vw, 30px); }
+      .upgrade-title span { margin-top: 7px; font-size: .46em; letter-spacing: .13em; }
+      .upgrade-sub { margin-top: 10px; font-size: 10px; line-height: 1.5; }
+      .upgrade-grid { grid-template-columns: 1fr; gap: 8px; margin-top: 15px; }
+      .upgrade-card {
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr);
+        grid-template-rows: auto auto auto;
+        min-height: 0;
+        padding: 11px 14px 10px;
+        column-gap: 12px;
+      }
+      .upgrade-card__index { grid-column: 1 / -1; margin-bottom: 6px; }
+      .upgrade-card__icon {
+        grid-column: 1;
+        grid-row: 2 / 4;
+        width: 34px;
+        height: 34px;
+        margin: 0;
+        font-size: 16px;
+      }
+      .upgrade-card__title { grid-column: 2; grid-row: 2; font-size: 17px; }
+      .upgrade-card__desc {
+        grid-column: 2;
+        grid-row: 3;
+        margin: 4px 0 7px;
+        font-size: 10px;
+        line-height: 1.45;
+      }
+      .upgrade-card__meta {
+        grid-column: 1 / -1;
+        margin-top: 2px;
+        padding-top: 8px;
+        font-size: 8px;
+      }
+      .upgrade-hint { display: none; }
+      .upgrade-card::after { right: 9px; bottom: 9px; width: 7px; height: 7px; }
+    }
+
+    @media (max-height: 620px) and (max-width: 820px) {
+      .upgrade-sub { display: none; }
+      .upgrade-title { font-size: 21px; }
+      .upgrade-grid { margin-top: 11px; }
+      .upgrade-card { padding-top: 9px; padding-bottom: 8px; }
+      .upgrade-card__icon { width: 29px; height: 29px; font-size: 14px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #speed-field,
+      #scanlines::after { display: none; }
+      .warp-line,
+      .mote,
+      .player-aura,
+      .player-bloom,
+      .player-ring,
+      .player-orbit,
+      .radar-pulse,
+      .enemy-glow,
+      .atmosphere { animation: none !important; }
+      .hud,
+      .player,
+      .game-over { animation: none; }
+      #shake-layer.is-hit { animation: none; }
+      .game-over__title { animation: none; }
+      .upgrade-overlay,
+      .upgrade-panel,
+      .upgrade-card { transition: none; }
+      .upgrade-panel__scan { animation: none; opacity: 0; }
+    }
+  </style>
+</head>
+
+<body>
+  <main id="game" class="relative h-[100dvh] w-full overflow-hidden" aria-label="Glyph Survivor arena">
+    <h1 class="sr-only">GLYPH SURVIVOR — Wave 5</h1>
+
+    <div id="shake-layer">
+      <div id="arena">
+        <div id="grid" aria-hidden="true"></div>
+        <div id="atmosphere" aria-hidden="true"></div>
+
+        <div class="edge-flare edge-flare--left" aria-hidden="true"></div>
+        <div class="edge-flare edge-flare--right" aria-hidden="true"></div>
+
+        <div id="speed-field" aria-hidden="true"></div>
+        <div id="ambient-field" aria-hidden="true"></div>
+        <div id="enemy-layer" aria-hidden="true"></div>
+
+        <div id="player" class="player" aria-hidden="true">
+          <div class="player-aura"></div>
+          <div class="player-bloom"></div>
+          <div class="radar-pulse"></div>
+          <div class="radar-pulse radar-pulse--late"></div>
+          <div class="player-ring player-ring--outer"></div>
+          <div class="player-ring player-ring--inner"></div>
+          <div class="player-orbit"></div>
+          <div class="player-orbit player-orbit--reverse"></div>
+          <div class="player-core"></div>
+        </div>
+
+        <div id="fx-layer" aria-hidden="true"></div>
+        <div id="vignette" aria-hidden="true"></div>
+      </div>
+
+      <header id="hud" class="hud" aria-label="Game status">
+        <div class="hud-wave">
+          <span class="hud-wave__word">Wave</span>
+          <span class="hud-wave__num" id="wave-value">1</span>
+          <span class="hud-wave__pips" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+
+        <span class="hud-sep" aria-hidden="true"></span>
+
+        <div class="hud-group hud-exp" id="exp-group">
+          <span class="hud-key">EXP</span>
+          <div class="meter meter--exp" id="exp-meter" role="progressbar" aria-label="Experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 of 100 experience">
+            <div class="meter__fill" id="exp-fill"></div>
+          </div>
+        </div>
+
+        <span class="hud-sep" aria-hidden="true"></span>
+
+        <div class="hud-group hud-hp" id="hp-group">
+          <span class="hud-key hud-key--hp">HP</span>
+          <span class="hud-readout" id="hp-value">100/100</span>
+          <div class="meter meter--hp" id="hp-meter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div class="meter__fill" id="hp-fill"></div>
+          </div>
+        </div>
+      </header>
+    </div>
+
+    <div id="scanlines" aria-hidden="true"></div>
+    <div id="damage-flash" aria-hidden="true"></div>
+
+    <section id="game-over" class="game-over" hidden aria-labelledby="game-over-title" aria-describedby="game-over-copy">
+      <div class="game-over__panel">
+        <p class="game-over__eyebrow">Core Signal // Terminated</p>
+        <h2 class="game-over__title" id="game-over-title">SIGNAL LOST</h2>
+        <p class="game-over__copy" id="game-over-copy">
+          WAVE <b id="over-wave">01</b> OVERRUN<br />
+          GRID INTEGRITY <b>0%</b> — REINITIALIZE?
+        </p>
+        <button class="restart-button" id="restart" type="button">
+          <span>REINITIALIZE</span>
+          <span class="restart-button__key">ENTER</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="upgrade" class="upgrade-overlay" hidden aria-labelledby="upgrade-title" aria-describedby="upgrade-sub">
+      <div class="upgrade-panel" role="dialog" aria-modal="true">
+        <span class="upgrade-panel__scan" aria-hidden="true"></span>
+        <header class="upgrade-header">
+          <p class="upgrade-kicker">NEURAL LINK // WAVE <span id="upgrade-wave">01</span> CLEARED</p>
+          <h2 class="upgrade-title" id="upgrade-title">SYSTEM UPGRADE <span>- SELECT MODULE</span></h2>
+          <p class="upgrade-sub" id="upgrade-sub">One module can be installed before the next wave. Choose carefully.</p>
+        </header>
+        <div class="upgrade-grid" id="upgrade-choices"></div>
+        <p class="upgrade-hint" aria-hidden="true"><span>01</span> CLICK A MODULE TO INSTALL <span>03</span></p>
+      </div>
+    </section>
+
+    <div id="a11y-status" class="sr-only" aria-live="polite"></div>
+
+    <noscript>
+      <div style="position:fixed;inset:0;display:grid;place-items:center;background:#030712;color:#dffcff;font-family:monospace;z-index:999">
+        JavaScript is required to initialize the arena.
+      </div>
+    </noscript>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ============================================================
+         CONFIG
+         ============================================================ */
+      // 40-word lexicon. OVERRIDE is the one intentional 8-letter exception
+      // requested for the sci-fi pool; SHORT MEMORY trims it with the rest.
+      const WORDS = [
+        'HACK', 'BREACH', 'SYSTEM', 'OVERRIDE', 'BLASTER', 'NEON', 'MATRIX', 'LASER',
+        'CYBER', 'GLITCH', 'PULSE', 'VIRUS', 'DRONE', 'RAID', 'SURGE', 'NEXUS',
+        'SHIELD', 'PHANTOM', 'STRIKE', 'BLITZ', 'CORE', 'FLUX', 'ORBIT', 'REACTOR',
+        'SIGNAL', 'STATIC', 'VECTOR', 'STEALTH', 'TARGET', 'UPLINK', 'SOCKET', 'MEMORY',
+        'BUFFER', 'PACKET', 'PROXY', 'ROOT', 'SCAN', 'TRACE', 'VAULT', 'WARP'
+      ];
+      const SHAPES = ['triangle', 'square', 'hex'];
+      const UPGRADES = [
+        {
+          id: 'overclock',
+          name: 'OVERCLOCK',
+          icon: '≋',
+          accent: '#22d3ee',
+          accentRgb: '34, 211, 238',
+          desc: 'Enemy movement speed −15%, permanently.'
+        },
+        {
+          id: 'short-memory',
+          name: 'SHORT MEMORY',
+          icon: '⌁',
+          accent: '#fbbf24',
+          accentRgb: '251, 191, 36',
+          desc: 'Purge every word longer than 5 letters.'
+        },
+        {
+          id: 'armor',
+          name: 'ARMOR PLATING',
+          icon: '▣',
+          accent: '#2dff9a',
+          accentRgb: '45, 255, 154',
+          desc: 'Restore 30 HP. Max HP +20.'
+        },
+        {
+          id: 'data',
+          name: 'DATA COMPRESSION',
+          icon: '⇡',
+          accent: '#e879f9',
+          accentRgb: '232, 121, 249',
+          desc: 'EXP per word: 10 → 15.'
+        }
+      ];
+      const START_WAVE = 1;
+      const START_MAX_HP = 100;
+      const START_HP = 100;
+      const START_EXP = 0;
+      const START_EXP_PER_WORD = 10;
+      const START_WORD_MAX_LENGTH = 8;
+      const DAMAGE = 10;
+      const COLLISION_RADIUS = 30;
+      const BASE_SPAWN_INTERVAL = 2000;
+      const MIN_SPAWN_INTERVAL = 600;
+      const SPAWN_INTERVAL_MULTIPLIER = 0.9;
+      const ENEMY_SIZE = 42;
+      const BASE_SPEED = 15;
+      const WAVE_SPEED_MULTIPLIER = 1.05;
+      const OVERCLOCK_MULTIPLIER = 0.85;
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const $ = (selector) => document.querySelector(selector);
+      const enemyLayer = $('#enemy-layer');
+      const fxLayer = $('#fx-layer');
+      const playerEl = $('#player');
+      const hpGroup = $('#hp-group');
+      const hpValue = $('#hp-value');
+      const hpFill = $('#hp-fill');
+      const hpMeter = $('#hp-meter');
+      const expGroup = $('#exp-group');
+      const expFill = $('#exp-fill');
+      const waveValue = $('#wave-value');
+      const gameOver = $('#game-over');
+      const overWave = $('#over-wave');
+      const restartButton = $('#restart');
+      const upgradeOverlay = $('#upgrade');
+      const upgradeChoices = $('#upgrade-choices');
+      const upgradeWave = $('#upgrade-wave');
+      const damageFlash = $('#damage-flash');
+      const shakeLayer = $('#shake-layer');
+      const a11yStatus = $('#a11y-status');
+
+      const rand = (min, max) => min + Math.random() * (max - min);
+      const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+      const pick = (list) => list[Math.floor(Math.random() * list.length)];
+      const shuffle = (list) => {
+        const copy = [...list];
+        for (let i = copy.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      };
+      const padWave = (wave) => String(wave).padStart(2, '0');
+
+      const state = {
+        hp: START_HP,
+        maxHp: START_MAX_HP,
+        exp: START_EXP,
+        expPerWord: START_EXP_PER_WORD,
+        wave: START_WAVE,
+        paused: false,
+        over: false,
+        wordMaxLength: START_WORD_MAX_LENGTH,
+        upgradeCounts: { overclock: 0, 'short-memory': 0, armor: 0, data: 0 },
+        enemies: [],
+        spawnTimer: null,
+        shakeTimer: null,
+        hpHitTimer: null,
+        fireTimer: null,
+        expTimer: null
+      };
+
+      const player = { x: window.innerWidth / 2, y: window.innerHeight * 0.51 };
+
+      // Typing-combat state. currentTarget is deliberately the DOM node.
+      let currentTarget = null;
+      let currentWord = '';
+      let typedPrefix = '';
+
+      /* ============================================================
+         DECORATIVE FIELD
+         ============================================================ */
+      function createSpeedField() {
+        const field = $('#speed-field');
+        if (!field) return;
+        const fragment = document.createDocumentFragment();
+
+        for (let i = 0; i < 38; i += 1) {
+          const line = document.createElement('span');
+          line.className = 'warp-line' + (Math.random() < 0.16 ? ' is-warm' : '');
+          line.style.setProperty('--angle', `${rand(-180, 180).toFixed(1)}deg`);
+          line.style.setProperty('--len', `${rand(4.5, 15).toFixed(1)}vmax`);
+          line.style.setProperty('--dur', `${rand(1.4, 3.6).toFixed(2)}s`);
+          line.style.setProperty('--delay', `${(-Math.random() * 4).toFixed(2)}s`);
+          line.style.setProperty('--dist', `${rand(66, 96).toFixed(1)}vmax`);
+          line.style.setProperty('--alpha', rand(0.28, 0.68).toFixed(2));
+          fragment.appendChild(line);
+        }
+
+        field.appendChild(fragment);
+      }
+
+      function createAmbientField() {
+        const field = $('#ambient-field');
+        if (!field) return;
+        const fragment = document.createDocumentFragment();
+        const palette = ['', '', '', 'is-red', 'is-red', 'is-amber'];
+
+        for (let i = 0; i < 46; i += 1) {
+          const mote = document.createElement('span');
+          mote.className = `mote ${pick(palette)}`.trim();
+          mote.style.setProperty('--x', `${rand(2, 98).toFixed(1)}%`);
+          mote.style.setProperty('--y', `${rand(10, 94).toFixed(1)}%`);
+          mote.style.setProperty('--size', `${rand(1, 2.6).toFixed(1)}px`);
+          mote.style.setProperty('--dur', `${rand(8, 19).toFixed(1)}s`);
+          mote.style.setProperty('--delay', `${(-Math.random() * 18).toFixed(1)}s`);
+          mote.style.setProperty('--dx', `${rand(-42, 42).toFixed(0)}px`);
+          mote.style.setProperty('--dy', `${rand(-96, -34).toFixed(0)}px`);
+          fragment.appendChild(mote);
+        }
+
+        field.appendChild(fragment);
+      }
+
+      /* ============================================================
+         PLAYER + HUD
+         ============================================================ */
+      function layoutPlayer() {
+        player.x = window.innerWidth / 2;
+        player.y = window.innerHeight * 0.51;
+        playerEl.style.left = `${player.x}px`;
+        playerEl.style.top = `${player.y}px`;
+      }
+
+      function updateHud() {
+        const hpRatio = state.maxHp > 0 ? state.hp / state.maxHp : 0;
+        hpValue.textContent = `${state.hp}/${state.maxHp}`;
+        hpFill.style.width = `${hpRatio * 100}%`;
+        hpMeter.setAttribute('aria-valuemax', String(state.maxHp));
+        hpMeter.setAttribute('aria-valuenow', String(state.hp));
+        hpMeter.setAttribute('aria-valuetext', `${state.hp} of ${state.maxHp} health`);
+        hpGroup.classList.toggle('is-critical', state.hp > 0 && hpRatio <= 0.3);
+        waveValue.textContent = String(state.wave);
+        document.title = `GLYPH SURVIVOR // WAVE ${padWave(state.wave)}`;
+
+        syncExpHud();
+        a11yStatus.textContent = `Health ${state.hp} of ${state.maxHp}. Wave ${state.wave}.`;
+      }
+
+      function syncExpHud() {
+        expFill.style.width = `${state.exp}%`;
+        const expMeter = $('#exp-meter');
+        if (expMeter) {
+          expMeter.setAttribute('aria-valuenow', String(state.exp));
+          expMeter.setAttribute('aria-valuetext', `${state.exp} of 100 experience`);
+        }
+      }
+
+      function getActiveWords() {
+        const pool = WORDS.filter((word) => word.length <= state.wordMaxLength);
+        return pool.length ? pool : WORDS.filter((word) => word.length === 4);
+      }
+
+      function getSpawnInterval() {
+        return Math.max(
+          MIN_SPAWN_INTERVAL,
+          BASE_SPAWN_INTERVAL * Math.pow(SPAWN_INTERVAL_MULTIPLIER, state.wave - 1)
+        );
+      }
+
+      function getBaseEnemySpeed() {
+        return BASE_SPEED
+          * Math.pow(WAVE_SPEED_MULTIPLIER, state.wave - 1)
+          * Math.pow(OVERCLOCK_MULTIPLIER, state.upgradeCounts.overclock);
+      }
+
+      function gainExp(amount) {
+        if (state.over || state.paused) return false;
+
+        state.exp = clamp(state.exp + amount, 0, 100);
+        syncExpHud();
+
+        expGroup.classList.remove('is-gain');
+        void expGroup.offsetWidth;
+        expGroup.classList.add('is-gain');
+        clearTimeout(state.expTimer);
+        state.expTimer = window.setTimeout(() => expGroup.classList.remove('is-gain'), 480);
+
+        if (state.exp >= 100) {
+          triggerLevelUp();
+          return true;
+        }
+        return false;
+      }
+
+      function showDamageFeedback(amount) {
+        damageFlash.classList.remove('is-active');
+        shakeLayer.classList.remove('is-hit');
+        // Force a reflow so rapid hits restart the CSS animations.
+        void damageFlash.offsetWidth;
+        void shakeLayer.offsetWidth;
+        damageFlash.classList.add('is-active');
+        if (!prefersReducedMotion) shakeLayer.classList.add('is-hit');
+
+        hpGroup.classList.add('is-hit');
+        clearTimeout(state.hpHitTimer);
+        state.hpHitTimer = window.setTimeout(() => {
+          hpGroup.classList.remove('is-hit');
+          shakeLayer.classList.remove('is-hit');
+        }, 360);
+
+        a11yStatus.textContent = `Core hit. ${amount} damage. Health ${state.hp} of ${state.maxHp}.`;
+      }
+
+      /* ============================================================
+         ENEMIES
+         ============================================================ */
+      function randomShapeForWord(word) {
+        // A loose silhouette language keeps words readable at a glance.
+        if (word === 'SWARM' || word === 'POWER') return 'square';
+        if (word === 'SHIELD' || word === 'RUSH') return 'hex';
+        if (word === 'GHOST' || word === 'DASH' || word === 'FOCUS') return 'triangle';
+        return pick(SHAPES);
+      }
+
+      function renderEnemyWord(wordEl, word, typedLength) {
+        if (!wordEl) return;
+        const fragment = document.createDocumentFragment();
+
+        for (let i = 0; i < word.length; i += 1) {
+          const char = document.createElement('span');
+          char.className = 'word-char' + (i < typedLength ? ' is-typed' : '');
+          char.textContent = word[i];
+          fragment.appendChild(char);
+        }
+
+        wordEl.replaceChildren(fragment);
+      }
+
+      function createEnemy({ word, shape, x, y, seeded = false }) {
+        const el = document.createElement('div');
+        el.className = 'enemy';
+        el.style.setProperty('--enemy-size', `${ENEMY_SIZE}px`);
+        el.dataset.word = word;
+        el.innerHTML = `
+          <div class="enemy-glow"></div>
+          <div class="enemy-word"></div>
+          <div class="glyph glyph--${shape}"></div>
+        `;
+        const wordEl = el.querySelector('.enemy-word');
+        const glow = el.querySelector('.enemy-glow');
+        renderEnemyWord(wordEl, word, 0);
+        glow.style.setProperty('--glow-delay', `${rand(-3, 0).toFixed(2)}s`);
+        el.style.setProperty('--spawn-delay', `${seeded ? rand(0, 0.25) : 0}s`);
+
+        const speedFactor = rand(0.86, 1.14);
+        const enemy = {
+          el,
+          word,
+          wordEl,
+          x,
+          y,
+          speedFactor,
+          speed: getBaseEnemySpeed() * speedFactor,
+          dead: false,
+          errorTimer: null
+        };
+
+        el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+        enemyLayer.appendChild(el);
+        state.enemies.push(enemy);
+
+        requestAnimationFrame(() => {
+          el.classList.add('is-visible');
+        });
+
+        return enemy;
+      }
+
+      function refreshEnemySpeeds() {
+        const base = getBaseEnemySpeed();
+        state.enemies.forEach((enemy) => {
+          if (!enemy.dead) enemy.speed = base * enemy.speedFactor;
+        });
+      }
+
+      function seedWave() {
+        const seedAngles = [-152, -102, -57, -12, 40, 84, 132, 176];
+        const seedWords = shuffle(getActiveWords()).slice(0, seedAngles.length);
+        const rx = Math.min(window.innerWidth * 0.43, 790);
+        const ry = Math.min(window.innerHeight * 0.34, 320);
+
+        seedAngles.forEach((angleDeg, index) => {
+          const angle = (angleDeg * Math.PI) / 180;
+          const distance = rand(0.7, 0.96);
+          let x = player.x + Math.cos(angle) * rx * distance + rand(-12, 12);
+          let y = player.y + Math.sin(angle) * ry * distance + rand(-10, 10);
+          x = clamp(x, 72, window.innerWidth - 72);
+          y = clamp(y, 110, window.innerHeight - 76);
+
+          const word = seedWords[index] || pick(getActiveWords());
+          createEnemy({
+            word,
+            shape: randomShapeForWord(word),
+            x,
+            y,
+            seeded: true
+          });
+        });
+      }
+
+      function spawnFromEdge() {
+        if (state.over || state.paused) return;
+
+        const margin = 58;
+        const edge = Math.floor(Math.random() * 4);
+        let x = 0;
+        let y = 0;
+
+        if (edge === 0) {
+          x = rand(64, window.innerWidth - 64);
+          y = -margin;
+        } else if (edge === 1) {
+          x = window.innerWidth + margin;
+          y = rand(84, window.innerHeight - 54);
+        } else if (edge === 2) {
+          x = rand(64, window.innerWidth - 64);
+          y = window.innerHeight + margin;
+        } else {
+          x = -margin;
+          y = rand(84, window.innerHeight - 54);
+        }
+
+        const word = pick(getActiveWords());
+        createEnemy({
+          word,
+          shape: randomShapeForWord(word),
+          x,
+          y
+        });
+      }
+
+      function startSpawner() {
+        clearInterval(state.spawnTimer);
+        state.spawnTimer = null;
+        if (state.over || state.paused) return;
+        state.spawnTimer = window.setInterval(spawnFromEdge, getSpawnInterval());
+      }
+
+      function spawnImpact(x, y) {
+        const impact = document.createElement('div');
+        impact.className = 'impact';
+        impact.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+        const flash = document.createElement('div');
+        flash.className = 'impact__flash';
+        const ring = document.createElement('div');
+        ring.className = 'impact__ring';
+        impact.append(flash, ring);
+
+        const sparkCount = 14;
+        for (let i = 0; i < sparkCount; i += 1) {
+          const spark = document.createElement('span');
+          spark.className = 'spark';
+          spark.style.setProperty('--angle', `${(i / sparkCount) * 360 + rand(-12, 12)}deg`);
+          spark.style.setProperty('--distance', `${rand(34, 108)}px`);
+          spark.style.setProperty('--spark-len', `${rand(8, 22)}px`);
+          spark.style.animationDelay = `${rand(0, 0.06).toFixed(3)}s`;
+          impact.appendChild(spark);
+        }
+
+        const damage = document.createElement('div');
+        damage.className = 'damage-number';
+        damage.textContent = `-${DAMAGE}`;
+        impact.appendChild(damage);
+
+        fxLayer.appendChild(impact);
+        window.setTimeout(() => impact.remove(), 900);
+      }
+
+      /* ============================================================
+         WAVE LOOP + UPGRADES
+         ============================================================ */
+      function getUpgradeDescription(upgrade) {
+        if (upgrade.id === 'short-memory') {
+          if (state.wordMaxLength > 5) return 'Purge every word longer than 5 letters.';
+          if (state.wordMaxLength > 4) return 'Purge 5-letter words too. Only 4-letter ops remain.';
+          return 'Lexicon already compressed to the 4-letter minimum.';
+        }
+        if (upgrade.id === 'data') {
+          return `EXP per word: ${state.expPerWord} → ${state.expPerWord + 5}.`;
+        }
+        return upgrade.desc;
+      }
+
+      function buildUpgradeChoices() {
+        const choices = shuffle(UPGRADES).slice(0, 3);
+        const fragment = document.createDocumentFragment();
+
+        choices.forEach((upgrade, index) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'upgrade-card';
+          card.dataset.upgrade = upgrade.id;
+          card.style.setProperty('--accent', upgrade.accent);
+          card.style.setProperty('--accent-rgb', upgrade.accentRgb);
+          card.innerHTML = `
+            <span class="upgrade-card__index">MODULE 0${index + 1}</span>
+            <span class="upgrade-card__icon" aria-hidden="true">${upgrade.icon}</span>
+            <span class="upgrade-card__title">${upgrade.name}</span>
+            <span class="upgrade-card__desc">${getUpgradeDescription(upgrade)}</span>
+            <span class="upgrade-card__meta">
+              <span>STACK <b>${state.upgradeCounts[upgrade.id]}</b></span>
+              <span>INSTALL →</span>
+            </span>
+          `;
+          fragment.appendChild(card);
+        });
+
+        upgradeChoices.replaceChildren(fragment);
+      }
+
+      function triggerLevelUp() {
+        if (state.over || state.paused) return;
+
+        state.paused = true;
+        clearInterval(state.spawnTimer);
+        state.spawnTimer = null;
+        clearTypingTarget({ restoreWord: true });
+
+        buildUpgradeChoices();
+        upgradeWave.textContent = padWave(state.wave);
+        upgradeOverlay.hidden = false;
+        const panel = upgradeOverlay.querySelector('.upgrade-panel');
+        if (panel) panel.scrollTop = 0;
+
+        requestAnimationFrame(() => {
+          upgradeOverlay.classList.add('is-open');
+          const firstCard = upgradeChoices.querySelector('.upgrade-card');
+          if (firstCard) firstCard.focus({ preventScroll: true });
+        });
+
+        a11yStatus.textContent = `Wave ${state.wave} cleared. System upgrade. Choose one of three modules.`;
+      }
+
+      function closeUpgradeModal() {
+        upgradeOverlay.classList.remove('is-open');
+        upgradeOverlay.hidden = true;
+        upgradeChoices.replaceChildren();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }
+
+      function applyUpgrade(id) {
+        if (state.over || !state.paused) return;
+        const upgrade = UPGRADES.find((entry) => entry.id === id);
+        if (!upgrade) return;
+
+        state.upgradeCounts[id] += 1;
+
+        if (id === 'short-memory') {
+          state.wordMaxLength = state.wordMaxLength > 5
+            ? 5
+            : Math.max(4, state.wordMaxLength - 1);
+        } else if (id === 'armor') {
+          state.maxHp += 20;
+          state.hp = Math.min(state.maxHp, state.hp + 30);
+        } else if (id === 'data') {
+          state.expPerWord += 5;
+        }
+
+        state.paused = false;
+        state.wave += 1;
+        state.exp = 0;
+        closeUpgradeModal();
+        refreshEnemySpeeds();
+        updateHud();
+        startSpawner();
+        previousTime = performance.now();
+
+        a11yStatus.textContent = `${upgrade.name} installed. Wave ${state.wave} beginning. EXP per word ${state.expPerWord}.`;
+      }
+
+      /* ============================================================
+         TYPING COMBAT
+         ============================================================ */
+      function clearTypingTarget({ restoreWord = true } = {}) {
+        if (currentTarget) {
+          const targetEnemy = state.enemies.find((enemy) => enemy.el === currentTarget);
+          if (targetEnemy && targetEnemy.errorTimer) {
+            clearTimeout(targetEnemy.errorTimer);
+            targetEnemy.errorTimer = null;
+          }
+
+          currentTarget.classList.remove('is-targeted', 'is-error');
+          if (restoreWord && currentTarget.isConnected) {
+            const wordEl = currentTarget.querySelector('.enemy-word');
+            renderEnemyWord(wordEl, currentTarget.dataset.word || currentWord, 0);
+          }
+        }
+
+        currentTarget = null;
+        currentWord = '';
+        typedPrefix = '';
+      }
+
+      function findTargetFor(letter) {
+        let best = null;
+        let bestDistance = Infinity;
+
+        for (const enemy of state.enemies) {
+          if (enemy.dead || !enemy.el.isConnected || enemy.word[0] !== letter) continue;
+
+          // Never lock an enemy the player cannot see yet.
+          const visible = enemy.x > -24 &&
+            enemy.x < window.innerWidth + 24 &&
+            enemy.y > 20 &&
+            enemy.y < window.innerHeight + 24;
+          if (!visible) continue;
+
+          const dx = enemy.x - player.x;
+          const dy = enemy.y - player.y;
+          const distance = dx * dx + dy * dy;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = enemy;
+          }
+        }
+
+        return best;
+      }
+
+      function lockTarget(enemy, letter) {
+        currentTarget = enemy.el;
+        currentWord = enemy.word;
+        typedPrefix = letter;
+
+        enemy.el.classList.add('is-targeted');
+        renderEnemyWord(enemy.wordEl, enemy.word, typedPrefix.length);
+        a11yStatus.textContent = `${enemy.word} targeted. ${typedPrefix.length} of ${enemy.word.length} letters.`;
+      }
+
+      function rejectTarget(enemy, letter) {
+        enemy.el.classList.remove('is-error');
+        // Restart the rejection jitter even on rapid wrong keys.
+        void enemy.el.offsetWidth;
+        enemy.el.classList.add('is-error');
+
+        clearTimeout(enemy.errorTimer);
+        enemy.errorTimer = window.setTimeout(() => {
+          enemy.el.classList.remove('is-error');
+          enemy.errorTimer = null;
+        }, 220);
+
+        a11yStatus.textContent = `Wrong key ${letter}. ${currentWord}: ${typedPrefix.length} of ${currentWord.length} letters.`;
+      }
+
+      function fireLaser(targetX, targetY) {
+        const dx = targetX - player.x;
+        const dy = targetY - player.y;
+        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+        const length = Math.hypot(dx, dy);
+
+        const laser = document.createElement('div');
+        laser.className = 'laser';
+        laser.style.setProperty('--laser-x', `${player.x}px`);
+        laser.style.setProperty('--laser-y', `${player.y}px`);
+        laser.style.setProperty('--laser-len', `${length}px`);
+        laser.style.setProperty('--laser-angle', `${angle}deg`);
+        fxLayer.appendChild(laser);
+
+        playerEl.classList.remove('is-firing');
+        void playerEl.offsetWidth;
+        playerEl.classList.add('is-firing');
+
+        window.setTimeout(() => laser.remove(), 190);
+        clearTimeout(state.fireTimer);
+        state.fireTimer = window.setTimeout(() => playerEl.classList.remove('is-firing'), 190);
+      }
+
+      function spawnKillBurst(x, y) {
+        const burst = document.createElement('div');
+        burst.className = 'kill-burst';
+        burst.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+        const flash = document.createElement('div');
+        flash.className = 'kill-burst__flash';
+        const ring = document.createElement('div');
+        ring.className = 'kill-burst__ring';
+        burst.append(flash, ring);
+
+        const sparkCount = 12;
+        for (let i = 0; i < sparkCount; i += 1) {
+          const spark = document.createElement('span');
+          spark.className = 'kill-spark';
+          spark.style.setProperty('--angle', `${(i / sparkCount) * 360 + rand(-13, 13)}deg`);
+          spark.style.setProperty('--distance', `${rand(34, 104)}px`);
+          spark.style.setProperty('--spark-len', `${rand(7, 20)}px`);
+          spark.style.animationDelay = `${rand(0, 0.035).toFixed(3)}s`;
+          burst.appendChild(spark);
+        }
+
+        fxLayer.appendChild(burst);
+        window.setTimeout(() => burst.remove(), 460);
+      }
+
+      function killEnemy(enemy) {
+        const killedWord = enemy.word;
+        const killedX = enemy.x;
+        const killedY = enemy.y;
+
+        clearTypingTarget({ restoreWord: false });
+        enemy.dead = true;
+
+        const index = state.enemies.indexOf(enemy);
+        if (index !== -1) state.enemies.splice(index, 1);
+        enemy.el.remove();
+
+        fireLaser(killedX, killedY);
+        spawnKillBurst(killedX, killedY);
+        const leveledUp = gainExp(state.expPerWord);
+
+        if (!leveledUp) {
+          a11yStatus.textContent = `${killedWord} neutralized. ${state.expPerWord} experience. ${state.exp} of 100 total.`;
+        }
+      }
+
+      function handleTypingLetter(letter) {
+        if (state.over || state.paused) return;
+
+        if (currentTarget === null) {
+          const enemy = findTargetFor(letter);
+          if (enemy) lockTarget(enemy, letter);
+          return;
+        }
+
+        const targetEnemy = state.enemies.find((enemy) => enemy.el === currentTarget && !enemy.dead);
+        if (!targetEnemy) {
+          clearTypingTarget({ restoreWord: false });
+          return;
+        }
+
+        const nextExpected = currentWord[typedPrefix.length];
+        if (letter !== nextExpected) {
+          rejectTarget(targetEnemy, letter);
+          return;
+        }
+
+        typedPrefix += letter;
+        if (targetEnemy.errorTimer) {
+          clearTimeout(targetEnemy.errorTimer);
+          targetEnemy.errorTimer = null;
+        }
+        targetEnemy.el.classList.remove('is-error');
+        renderEnemyWord(targetEnemy.wordEl, currentWord, typedPrefix.length);
+
+        if (typedPrefix.length === currentWord.length) {
+          killEnemy(targetEnemy);
+        } else {
+          a11yStatus.textContent = `${currentWord}: ${typedPrefix.length} of ${currentWord.length} letters.`;
+        }
+      }
+
+      function hitPlayer(enemy) {
+        if (enemy.el === currentTarget) {
+          clearTypingTarget({ restoreWord: false });
+        }
+
+        enemy.dead = true;
+        enemy.el.classList.remove('is-visible');
+        spawnImpact(enemy.x, enemy.y);
+        window.setTimeout(() => enemy.el.remove(), 140);
+
+        state.hp = Math.max(0, state.hp - DAMAGE);
+        updateHud();
+        showDamageFeedback(DAMAGE);
+
+        if (state.hp <= 0) {
+          endGame();
+        }
+      }
+
+      function removeEnemy(enemy) {
+        enemy.dead = true;
+        enemy.el.remove();
+      }
+
+      /* ============================================================
+         GAME LOOP
+         ============================================================ */
+      let previousTime = performance.now();
+
+      function tick(now) {
+        const dt = Math.min((now - previousTime) / 1000, 0.05);
+        previousTime = now;
+
+        if (!state.over && !state.paused) {
+          for (let i = state.enemies.length - 1; i >= 0; i -= 1) {
+            const enemy = state.enemies[i];
+            if (enemy.dead) {
+              state.enemies.splice(i, 1);
+              continue;
+            }
+
+            const dx = player.x - enemy.x;
+            const dy = player.y - enemy.y;
+            const distance = Math.hypot(dx, dy);
+
+            if (distance < COLLISION_RADIUS) {
+              state.enemies.splice(i, 1);
+              hitPlayer(enemy);
+              continue;
+            }
+
+            if (distance > 0.001) {
+              const step = enemy.speed * dt;
+              enemy.x += (dx / distance) * step;
+              enemy.y += (dy / distance) * step;
+            }
+
+            enemy.el.style.transform = `translate3d(${enemy.x.toFixed(2)}px, ${enemy.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+          }
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      /* ============================================================
+         GAME STATE
+         ============================================================ */
+      function endGame() {
+        if (state.over) return;
+        state.over = true;
+        state.paused = false;
+        clearTypingTarget({ restoreWord: true });
+        clearInterval(state.spawnTimer);
+        state.spawnTimer = null;
+        overWave.textContent = padWave(state.wave);
+
+        state.enemies.forEach((enemy) => {
+          if (!enemy.dead) enemy.el.classList.remove('is-visible');
+        });
+
+        gameOver.hidden = false;
+        requestAnimationFrame(() => {
+          restartButton.focus({ preventScroll: true });
+        });
+        a11yStatus.textContent = `Signal lost. Wave ${state.wave}. Press Enter to reinitialize.`;
+      }
+
+      function clearBattlefield() {
+        clearTypingTarget({ restoreWord: false });
+        clearInterval(state.spawnTimer);
+        state.spawnTimer = null;
+        clearTimeout(state.hpHitTimer);
+        clearTimeout(state.shakeTimer);
+        clearTimeout(state.fireTimer);
+        clearTimeout(state.expTimer);
+        state.fireTimer = null;
+        state.expTimer = null;
+
+        state.enemies.forEach((enemy) => {
+          if (enemy.errorTimer) clearTimeout(enemy.errorTimer);
+          enemy.el.remove();
+        });
+        state.enemies = [];
+        fxLayer.replaceChildren();
+        enemyLayer.replaceChildren();
+        damageFlash.classList.remove('is-active');
+        shakeLayer.classList.remove('is-hit');
+        hpGroup.classList.remove('is-hit', 'is-critical');
+        expGroup.classList.remove('is-gain');
+        playerEl.classList.remove('is-firing');
+      }
+
+      function resetGame() {
+        clearBattlefield();
+        closeUpgradeModal();
+
+        state.hp = START_HP;
+        state.maxHp = START_MAX_HP;
+        state.exp = START_EXP;
+        state.expPerWord = START_EXP_PER_WORD;
+        state.wave = START_WAVE;
+        state.over = false;
+        state.paused = false;
+        state.wordMaxLength = START_WORD_MAX_LENGTH;
+        state.upgradeCounts = { overclock: 0, 'short-memory': 0, armor: 0, data: 0 };
+
+        gameOver.hidden = true;
+        restartButton.blur();
+        updateHud();
+
+        layoutPlayer();
+        seedWave();
+        startSpawner();
+        previousTime = performance.now();
+
+        a11yStatus.textContent = `Wave ${state.wave} initialized. Health ${state.hp} of ${state.maxHp}.`;
+      }
+
+      /* ============================================================
+         EVENTS + BOOT
+         ============================================================ */
+      function onResize() {
+        layoutPlayer();
+      }
+
+      function onKeyDown(event) {
+        if (state.paused) return;
+
+        if (state.over) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            resetGame();
+          }
+          return;
+        }
+
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+
+        const letter = event.key && event.key.length === 1 ? event.key.toUpperCase() : '';
+        if (!/^[A-Z]$/.test(letter)) return;
+
+        event.preventDefault();
+        handleTypingLetter(letter);
+      }
+
+      restartButton.addEventListener('click', resetGame);
+      upgradeChoices.addEventListener('click', (event) => {
+        const card = event.target.closest?.('.upgrade-card');
+        if (!card || !upgradeChoices.contains(card)) return;
+        applyUpgrade(card.dataset.upgrade);
+      });
+      window.addEventListener('resize', onResize, { passive: true });
+      window.addEventListener('keydown', onKeyDown);
+
+      createSpeedField();
+      createAmbientField();
+      layoutPlayer();
+      updateHud();
+      seedWave();
+      startSpawner();
+      previousTime = performance.now();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
